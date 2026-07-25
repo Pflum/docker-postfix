@@ -1,0 +1,87 @@
+name: Build Docker Image
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*.*.*"
+  pull_request:
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - context: "."
+            image_name: ${{ forgejo.repository }}
+            build_arg: |
+              INCLUDE_DEV_TOOLS=false
+            tag_prefix: ""
+            tag_suffix: ""
+          
+          - context: "."
+            image_name: ${{ forgejo.repository }}
+            build_arg: |
+              INCLUDE_DEV_TOOLS=true
+            tag_prefix: ""
+            tag_suffix: "-dev"
+
+    # Personal Docker Build Steps
+    steps:
+      - name: Install docker
+        run: |
+          set -ex
+          export DEBIAN_FRONTEND=noninteractive
+          apt -qq update
+          apt install -y -qq docker.io
+      
+      - id: get-registry
+        run: |
+          registry=$(echo ${{ forgejo.server_url }} | sed 's#[a-z]*://##')
+          echo "::set-output name=registry::$registry"
+
+      - name: Checkout
+        uses: https://code.forgejo.org/actions/checkout@v6
+
+      - name: Login to Registry
+        if: forgejo.event_name != 'pull_request'
+        uses: https://code.forgejo.org/docker/login-action@v4
+        with:
+          registry: ${{ steps.get-registry.outputs.registry }}
+          username: ${{ forgejo.repository_owner }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+
+      - name: Set up QEMU
+        uses: https://code.forgejo.org/docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: https://code.forgejo.org/docker/setup-buildx-action@v4
+
+      - name: Docker meta
+        id: meta
+        uses: https://code.forgejo.org/docker/metadata-action@v6
+        with:
+          images: |
+            ${{ steps.get-registry.outputs.registry }}/${{ matrix.image_name }}
+          flavor: |
+            latest=false
+            prefix=${{ matrix.tag_prefix }},onlatest=true
+            suffix=${{ matrix.tag_suffix }},onlatest=true
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern=v{{version}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=semver,pattern=v{{major}}
+            type=sha
+
+      - name: Build and push
+        uses: https://code.forgejo.org/docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          build-args: ${{ matrix.build_arg }}
+          push: ${{ forgejo.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
