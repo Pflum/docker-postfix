@@ -30,13 +30,6 @@ jobs:
 
     # Personal Docker Build Steps
     steps:
-      - name: Install docker
-        run: |
-          set -ex
-          export DEBIAN_FRONTEND=noninteractive
-          apt -qq update
-          apt install -y -qq docker.io
-      
       - id: get-registry
         run: |
           registry=$(echo ${{ forgejo.server_url }} | sed 's#[a-z]*://##')
