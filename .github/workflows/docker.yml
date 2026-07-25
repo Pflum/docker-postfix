@@ -55,7 +55,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: |
-            ${{ steps.get-registry.outputs.registry }}/${{ matrix.image_name }}
+            ghcr.io/${{ matrix.image_name }}
           flavor: |
             latest=false
             prefix=${{ matrix.tag_prefix }},onlatest=true
